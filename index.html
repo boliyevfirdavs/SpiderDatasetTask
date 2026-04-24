@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spider2-Snow Dataset Viewer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f172a;
+    --sidebar:  #1e293b;
+    --surface:  #1e293b;
+    --border:   #334155;
+    --accent:   #3b82f6;
+    --text:     #e2e8f0;
+    --muted:    #94a3b8;
+    --dimmed:   #64748b;
+    --tag-bg:   #1e3a5f;
+    --tag-text: #93c5fd;
+    --mono:     'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  }
+
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; }
+
+  .app { display: flex; height: 100vh; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 260px; flex-shrink: 0;
+    background: var(--sidebar); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .sidebar-header h1 { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: -.2px; }
+  .sidebar-header p  { font-size: 11px; color: var(--dimmed); margin-top: 2px; }
+
+  .search-wrap { padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .search-wrap input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; color: var(--text); font-size: 12px; outline: none;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input::placeholder { color: var(--dimmed); }
+
+  .instance-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .instance-list::-webkit-scrollbar { width: 4px; }
+  .instance-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .inst-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; border-radius: 6px; cursor: pointer;
+    transition: background .12s; margin-bottom: 2px;
+  }
+  .inst-item:hover { background: rgba(59,130,246,.08); }
+  .inst-item.active { background: rgba(59,130,246,.18); }
+  .inst-item .iid { font-size: 12px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .inst-item.active .iid { color: #93c5fd; }
+  .inst-item .badge { font-size: 10px; background: var(--tag-bg); color: var(--tag-text);
+    padding: 1px 5px; border-radius: 3px; flex-shrink: 0; font-weight: 500; }
+  .inst-item .no-badge { font-size: 10px; color: var(--dimmed); flex-shrink: 0; }
+
+  .sidebar-footer { padding: 10px 16px; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--dimmed); flex-shrink: 0; }
+
+  /* Detail panel */
+  .detail { flex: 1; overflow-y: auto; padding: 28px 32px;
+    display: flex; flex-direction: column; gap: 20px; }
+  .detail::-webkit-scrollbar { width: 5px; }
+  .detail::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 10px; color: var(--dimmed); }
+  .empty-state svg { opacity: .25; }
+  .empty-state p { font-size: 13px; }
+
+  .detail-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .detail-header h2 { font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -.3px; }
+
+  .pill { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
+    padding: 3px 8px; border-radius: 20px; letter-spacing: .2px; }
+  .pill-db      { background: #0f2744; color: #60a5fa; border: 1px solid #1e3a5f; }
+  .pill-claimed { background: #052e16; color: #4ade80; border: 1px solid #14532d; }
+  .pill-ext     { background: #1c1917; color: #a8a29e; border: 1px solid #292524; font-weight: 400; }
+
+  .instruction-box { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; flex-shrink: 0; }
+  .section-label { font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .8px; color: var(--dimmed); margin-bottom: 10px; }
+  .instruction-text { font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+
+  .results-box { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+  .results-box .section-label { padding: 14px 18px 0; }
+  .no-results { padding: 16px 18px; color: var(--dimmed); font-size: 13px; }
+
+  .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; margin-top: 8px; }
+  .tab { padding: 8px 14px; font-size: 12px; font-weight: 600; color: var(--dimmed);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    transition: color .12s, border-color .12s; user-select: none; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-content { overflow-x: auto; }
+  .tab-content::-webkit-scrollbar { height: 4px; }
+  .tab-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px;
+    font-family: var(--mono); white-space: nowrap; }
+  thead tr { background: #131f35; }
+  thead th { padding: 9px 14px; text-align: left; color: var(--accent);
+    font-size: 11px; font-weight: 600; letter-spacing: .3px; border-bottom: 1px solid var(--border); }
+  tbody tr { border-bottom: 1px solid #263245; transition: background .08s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(59,130,246,.04); }
+  tbody td { padding: 7px 14px; color: var(--muted); }
+
+  .row-count { padding: 8px 14px; font-size: 11px; color: var(--dimmed);
+    border-top: 1px solid var(--border); }
+
+  .ambiguity-box { background: #1a1a2e; border: 1px solid #3d2a6e;
+    border-radius: 10px; padding: 16px 18px; flex-shrink: 0; }
+  .ambiguity-box .section-label { color: #a78bfa; }
+  .ambiguity-reason { font-size: 13px; line-height: 1.7; color: var(--muted); margin-bottom: 14px; }
+  .diff-list { display: flex; flex-direction: column; gap: 10px; }
+  .diff-item { display: flex; gap: 12px; align-items: flex-start; }
+  .diff-label { flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 3px 8px;
+    border-radius: 4px; background: #2d1f5e; color: #c4b5fd; font-family: var(--mono);
+    letter-spacing: .3px; margin-top: 1px; }
+  .diff-desc { font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+
+  .sql-box { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; flex-shrink: 0; margin-bottom: 8px; }
+  .sql-box .section-label { padding: 14px 18px 0; }
+  .sql-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; margin-top: 8px; }
+  .sql-tab { padding: 8px 14px; font-size: 12px; font-weight: 600; color: var(--dimmed);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    transition: color .12s, border-color .12s; user-select: none; }
+  .sql-tab:hover { color: var(--text); }
+  .sql-tab.active { color: #a78bfa; border-bottom-color: #a78bfa; }
+  .sql-content { overflow: auto; max-height: 480px; }
+  .sql-content::-webkit-scrollbar { width: 5px; height: 5px; }
+  .sql-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  pre.sql-code {
+    margin: 0; padding: 16px 18px;
+    font-family: var(--mono); font-size: 12px; line-height: 1.65;
+    color: #c4b5fd; white-space: pre; background: transparent;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>Spider2-Snow</h1>
+      <p>Dataset instance viewer</p>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="Filter by ID or database..."
+             oninput="filterList(this.value)">
+    </div>
+    <div class="instance-list" id="instanceList"></div>
+    <div class="sidebar-footer" id="listCount"></div>
+  </aside>
+
+  <main class="detail" id="detail">
+    <div class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="1.5">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <path d="M3 9h18M9 21V9"/>
+      </svg>
+      <p>Select an instance from the sidebar</p>
+    </div>
+  </main>
+
+</div>
+<script>
+const DATA = [{"instance_id": "sf_bq016", "db": "DEPS_DEV_V1", "claimed": "", "instruction": "Considering only the highest release versions of NPM packages, which dependency (package and its version) appears most frequently among the dependencies of these packages?", "external_knowledge": "", "results": {"a": [["DependencyName", "DependencyVersion", "AppearancesCount"], ["inherits", "2.0.4", "5701"]], "b": [["DEPENDENCY", "FREQUENCY"], ["inherits@2.0.4", "5947"]], "c": [["DEP_NAME", "DEP_VERSION", "FREQUENCY"], ["inherits", "2.0.4", "5701"]]}, "sql_files": {"a": "WITH highest_release AS (\n    SELECT\n        \"Name\",\n        \"Version\"\n    FROM (\n        SELECT\n            \"Name\",\n            \"Version\",\n            \"VersionInfo\":Ordinal::NUMBER AS ordinal,\n            ROW_NUMBER() OVER (\n                PARTITION BY \"Name\"\n                ORDER BY \"VersionInfo\":Ordinal::NUMBER DESC\n            ) AS rn\n        FROM DEPS_DEV_V1.DEPS_DEV_V1.PACKAGEVERSIONS\n        WHERE \"System\" = 'NPM'\n          AND \"VersionInfo\":IsRelease::BOOLEAN = TRUE\n    )\n    WHERE rn = 1\n),\ndep_counts AS (\n    SELECT\n        d.\"Dependency\":Name::STRING    AS DependencyName,\n        d.\"Dependency\":Version::STRING AS DependencyVersion,\n        COUNT(*) AS AppearancesCount\n    FROM DEPS_DEV_V1.DEPS_DEV_V1.DEPENDENCIES d\n    JOIN highest_release hr\n      ON d.\"System\"  = 'NPM'\n     AND d.\"Name\"    = hr.\"Name\"\n     AND d.\"Version\" = hr.\"Version\"\n    WHERE d.\"Dependency\":System::STRING = 'NPM'\n    GROUP BY DependencyName, DependencyVersion\n)\nSELECT DependencyName, DependencyVersion, AppearancesCount\nFROM dep_counts\nORDER BY AppearancesCount DESC\nLIMIT 1;", "b": "WITH release_versions AS (\n    SELECT \"Name\", \"Version\"\n    FROM DEPS_DEV_V1.DEPS_DEV_V1.PACKAGEVERSIONS\n    WHERE \"System\" = 'NPM'\n      AND \"VersionInfo\":IsRelease::BOOLEAN = TRUE\n),\ndep_counts AS (\n    SELECT\n        d.\"Dependency\":Name::STRING || '@' || d.\"Dependency\":Version::STRING AS DEPENDENCY,\n        COUNT(*) AS FREQUENCY\n    FROM DEPS_DEV_V1.DEPS_DEV_V1.DEPENDENCIES d\n    JOIN release_versions rv\n      ON d.\"System\"  = 'NPM'\n     AND d.\"Name\"    = rv.\"Name\"\n     AND d.\"Version\" = rv.\"Version\"\n    WHERE d.\"Dependency\":System::STRING = 'NPM'\n    GROUP BY DEPENDENCY\n)\nSELECT DEPENDENCY, FREQUENCY\nFROM dep_counts\nORDER BY FREQUENCY DESC\nLIMIT 1;", "c": "WITH highest_release AS (\n    SELECT \"Name\", \"Version\"\n    FROM (\n        SELECT\n            \"Name\",\n            \"Version\",\n            RANK() OVER (\n                PARTITION BY \"Name\"\n                ORDER BY \"VersionInfo\":Ordinal::NUMBER DESC\n            ) AS rnk\n        FROM DEPS_DEV_V1.DEPS_DEV_V1.PACKAGEVERSIONS\n        WHERE \"System\" = 'NPM'\n          AND \"VersionInfo\":IsRelease::BOOLEAN = TRUE\n    )\n    WHERE rnk = 1\n)\nSELECT\n    d.\"Dependency\":Name::STRING    AS DEP_NAME,\n    d.\"Dependency\":Version::STRING AS DEP_VERSION,\n    COUNT(*)                        AS FREQUENCY\nFROM DEPS_DEV_V1.DEPS_DEV_V1.DEPENDENCIES d\nJOIN highest_release hr\n  ON d.\"System\"  = 'NPM'\n AND d.\"Name\"    = hr.\"Name\"\n AND d.\"Version\" = hr.\"Version\"\nWHERE d.\"Dependency\":System::STRING = 'NPM'\nGROUP BY DEP_NAME, DEP_VERSION\nORDER BY FREQUENCY DESC\nLIMIT 1;"}, "ambiguity": {"reason": "The instruction asks for the NPM package that is most depended upon \"in its highest release version,\" but does not define what \"highest release\" means.", "differences": [{"label": "A & C", "desc": "Interpret 'highest release' as the single version per package with the maximum Ordinal among IsRelease=true versions (one representative version per package). A uses ROW_NUMBER(); C uses RANK() — both yield the same numeric result (5701). They differ only in output column names."}, {"label": "B", "desc": "Interpret 'highest release' as any version where IsRelease=true (all release versions kept, no de-duplication per package). This over-counts packages with multiple release versions, inflating the frequency to 5947. Also returns a combined 'name@version' string instead of separate columns."}]}}, {"instance_id": "sf_bq161", "db": "PANCANCER_ATLAS_2", "claimed": "", "instruction": "Calculate the net difference between the number of pancreatic adenocarcinoma (PAAD) patients in TCGA's dataset who are confirmed to have mutations in both KRAS and TP53 genes, and those without mutations in either gene. Utilize patient clinical and follow-up data alongside genomic mutation details from TCGA’s cancer genomics database, focusing specifically on PAAD studies where the mutations have passed quality filters.", "external_knowledge": "", "results": {"a": [["T1.VALUE - T2.VALUE"], ["40"]], "b": [["net_difference"], ["39"]]}, "sql_files": {"a": "SELECT T1.VALUE - T2.VALUE\nFROM (\n    SELECT COUNT(DISTINCT c.bcr_patient_barcode) AS VALUE\n    FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_CLINICAL_PANCAN_PATIENT_WITH_FOLLOWUP c\n    WHERE c.acronym = 'PAAD'\n      AND EXISTS (\n          SELECT 1\n          FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_MC3_MAF_V5_ONE_PER_TUMOR_SAMPLE m\n          WHERE m.ParticipantBarcode = c.bcr_patient_barcode\n            AND m.Hugo_Symbol = 'KRAS'\n            AND m.FILTER = 'PASS'\n      )\n      AND EXISTS (\n          SELECT 1\n          FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_MC3_MAF_V5_ONE_PER_TUMOR_SAMPLE m\n          WHERE m.ParticipantBarcode = c.bcr_patient_barcode\n            AND m.Hugo_Symbol = 'TP53'\n            AND m.FILTER = 'PASS'\n      )\n) T1,\n(\n    SELECT COUNT(DISTINCT c.bcr_patient_barcode) AS VALUE\n    FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_CLINICAL_PANCAN_PATIENT_WITH_FOLLOWUP c\n    WHERE c.acronym = 'PAAD'\n      AND NOT EXISTS (\n          SELECT 1\n          FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_MC3_MAF_V5_ONE_PER_TUMOR_SAMPLE m\n          WHERE m.ParticipantBarcode = c.bcr_patient_barcode\n            AND m.Hugo_Symbol IN ('KRAS', 'TP53')\n            AND m.FILTER = 'PASS'\n      )\n) T2;", "b": "WITH paad_patients AS (\n    SELECT DISTINCT bcr_patient_barcode\n    FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.ORIGINAL_CLINICAL_PANCAN_PATIENT_WITH_FOLLOWUP\n    WHERE acronym = 'PAAD'\n),\nkras_mutated AS (\n    SELECT DISTINCT ParticipantBarcode\n    FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_MC3_MAF_V5_ONE_PER_TUMOR_SAMPLE\n    WHERE Hugo_Symbol = 'KRAS'\n      AND FILTER = 'PASS'\n      AND Study = 'PAAD'\n),\ntp53_mutated AS (\n    SELECT DISTINCT ParticipantBarcode\n    FROM PANCANCER_ATLAS_2.PANCANCER_ATLAS.FILTERED_MC3_MAF_V5_ONE_PER_TUMOR_SAMPLE\n    WHERE Hugo_Symbol = 'TP53'\n      AND FILTER = 'PASS'\n      AND Study = 'PAAD'\n),\nboth_mutated AS (\n    SELECT p.bcr_patient_barcode\n    FROM paad_patients p\n    JOIN kras_mutated k ON p.bcr_patient_barcode = k.ParticipantBarcode\n    JOIN tp53_mutated t ON p.bcr_patient_barcode = t.ParticipantBarcode\n),\nneither_mutated AS (\n    SELECT p.bcr_patient_barcode\n    FROM paad_patients p\n    WHERE p.bcr_patient_barcode NOT IN (SELECT ParticipantBarcode FROM kras_mutated)\n      AND p.bcr_patient_barcode NOT IN (SELECT ParticipantBarcode FROM tp53_mutated)\n)\nSELECT\n    (SELECT COUNT(*) FROM both_mutated) -\n    (SELECT COUNT(*) FROM neither_mutated) AS net_difference;"}, "ambiguity": {"reason": "The instruction asks how many more PAAD patients passed a mutation filter than did not, but the dataset contains two clinical patient tables — a filtered version and an original version — and the instruction does not specify which one to use.", "differences": [{"label": "A", "desc": "Queries FILTERED_CLINICAL_PANCAN_PATIENT_WITH_FOLLOWUP, which excludes patients with incomplete follow-up data. Result: 40."}, {"label": "B", "desc": "Queries ORIGINAL_CLINICAL_PANCAN_PATIENT_WITH_FOLLOWUP, the unfiltered table that includes all patients regardless of follow-up completeness. Result: 39."}]}}, {"instance_id": "sf_bq181", "db": "NOAA_DATA", "claimed": "", "instruction": "What percentage of weather stations recorded valid temperature data (with no missing or invalid values) for at least 90% of the days in 2022, where the temperature, maximum, and minimum values are neither NULL nor equal to 9999.9, and the station has a valid identifier (USAF code not equal to '999999'), out of all available stations in the NOAA GSOD database?", "external_knowledge": "", "results": {"a": [["TOTAL_VALID_STATIONS", "STATIONS_WITH_90_PERCENT_COVERAGE", "PERCENTAGE_OF_STATIONS"], ["28252", "9581", "33.9126"]], "b": [["(SELECT COUNT(*) FROM STATIONS_WITH_GOOD_DATA) * 100.0 / (SELECT TOTAL_COUNT FROM TOTAL_VALID_STATIONS)"], ["36.589278"]]}, "sql_files": {"a": "WITH station_valid_days AS (\n    SELECT\n        stn,\n        wban,\n        COUNT(*) AS valid_day_count\n    FROM NOAA_DATA.NOAA_GSOD.GSOD2022\n    WHERE\n        temp IS NOT NULL AND temp != 9999.9\n        AND max  IS NOT NULL AND max  != 9999.9\n        AND min  IS NOT NULL AND min  != 9999.9\n        AND stn != '999999'\n    GROUP BY stn, wban\n),\nstations_with_90_percent AS (\n    SELECT COUNT(*) AS stations_with_90_percent_coverage\n    FROM station_valid_days\n    WHERE valid_day_count >= 365 * 0.9\n),\nall_valid_stations AS (\n    SELECT COUNT(*) AS total_valid_stations\n    FROM NOAA_DATA.NOAA_GSOD.STATIONS\n    WHERE usaf != '999999'\n)\nSELECT\n    (SELECT total_valid_stations FROM all_valid_stations) AS TOTAL_VALID_STATIONS,\n    (SELECT stations_with_90_percent_coverage FROM stations_with_90_percent) AS STATIONS_WITH_90_PERCENT_COVERAGE,\n    ROUND(\n        (SELECT stations_with_90_percent_coverage FROM stations_with_90_percent) * 100\n        / (SELECT total_valid_stations FROM all_valid_stations),\n        4\n    ) AS PERCENTAGE_OF_STATIONS;", "b": "WITH stations_with_good_data AS (\n    SELECT\n        stn,\n        wban,\n        COUNT(*) AS valid_day_count\n    FROM NOAA_DATA.NOAA_GSOD.GSOD2022\n    WHERE\n        temp IS NOT NULL AND temp != 9999.9\n        AND max  IS NOT NULL AND max  != 9999.9\n        AND min  IS NOT NULL AND min  != 9999.9\n        AND stn != '999999'\n    GROUP BY stn, wban\n    HAVING COUNT(*) >= 365 * 0.9\n),\ntotal_valid_stations AS (\n    SELECT COUNT(*) AS total_count\n    FROM (\n        SELECT DISTINCT stn, wban\n        FROM NOAA_DATA.NOAA_GSOD.GSOD2022\n        WHERE stn != '999999'\n    )\n)\nSELECT\n    (SELECT COUNT(*) FROM stations_with_good_data) * 100.0\n    / (SELECT total_count FROM total_valid_stations);"}, "ambiguity": {"reason": "The instruction asks what percentage of weather stations have at least 90% daily data coverage in 2022, but 'total stations' is ambiguous — it could mean stations in a separate reference table or stations that actually appear in the observations table.", "differences": [{"label": "A", "desc": "Uses the STATIONS reference table (usaf != '999999') as the denominator. This includes stations registered in the metadata even if they reported no observations in 2022. Result: ~33.91%."}, {"label": "B", "desc": "Uses distinct (stn, wban) pairs that appear in GSOD2022 itself as the denominator, counting only stations that actually submitted at least one observation. Result: ~36.59%."}]}}, {"instance_id": "sf_bq249", "db": "GITHUB_REPOS", "claimed": "", "instruction": "Please provide a report on the number of occurrences of specific line types across files from the GitHub repository. Categorize a line as 'trailing' if it ends with a blank character, as 'Space' if it starts with a space, and as 'Other' if it meets neither condition. The report should include the total number of occurrences for each category, considering all lines across all files.", "external_knowledge": "", "results": {"a": [["category", "count"], ["Other", "236705228"], ["Space", "87302701"], ["trailing", "203093"]], "b": [["CATEGORY", "OCCURRENCES"], ["Other", "236705233"], ["Space", "87302700"], ["trailing", "203089"]]}, "sql_files": {"a": "SELECT\n    category,\n    COUNT(*) AS count\nFROM (\n    SELECT\n        CASE\n            WHEN REGEXP_LIKE(value, '.*[[:space:]]$') THEN 'trailing'\n            WHEN REGEXP_LIKE(value, '^[[:space:]]')   THEN 'Space'\n            ELSE 'Other'\n        END AS category\n    FROM GITHUB_REPOS.GITHUB_REPOS.SAMPLE_CONTENTS,\n         LATERAL SPLIT_TO_TABLE(content, '\\n')\n)\nGROUP BY category\nORDER BY count DESC;", "b": "SELECT\n    CATEGORY,\n    COUNT(*) AS OCCURRENCES\nFROM (\n    SELECT\n        CASE\n            WHEN RIGHT(value, 1) = ' ' THEN 'trailing'\n            WHEN LEFT(value, 1)  = ' ' THEN 'Space'\n            ELSE 'Other'\n        END AS CATEGORY\n    FROM GITHUB_REPOS.GITHUB_REPOS.SAMPLE_CONTENTS,\n         LATERAL SPLIT_TO_TABLE(content, '\\n')\n)\nGROUP BY CATEGORY\nORDER BY OCCURRENCES DESC;"}, "ambiguity": {"reason": "The instruction asks about lines ending with a 'space' character in GitHub file content, but does not clarify whether 'space' means only the ASCII space character (0x20) or any whitespace character (space, tab, carriage return, etc.).", "differences": [{"label": "A", "desc": "Uses REGEXP_LIKE with the POSIX class [[:space:]], which matches any whitespace character including tab, carriage return, and newline. Produces slightly higher trailing-space counts."}, {"label": "B", "desc": "Uses RIGHT(..., 1) = ' ' with a literal ASCII space, matching only the single space character (0x20). Produces slightly lower counts because tabs and \\r are excluded."}]}}, {"instance_id": "sf_bq356", "db": "NOAA_DATA", "claimed": "", "instruction": "Among all NOAA GSOD weather stations that recorded valid daily temperature data (non-missing temp, max, min) in 2019 and whose period of record began on or before January 1, 2000, and continued through at least June 30, 2019, how many of these stations achieved 90% or more of the maximum possible number of valid temperature-record days in 2019?", "external_knowledge": "", "results": {"a": [["STATION_COUNT"], ["6568"]], "b": [["num_stations"], ["6570"]]}, "sql_files": {"a": "WITH valid_days AS (\n    SELECT\n        g.stn,\n        g.wban,\n        COUNT(*) AS valid_day_count\n    FROM NOAA_DATA.NOAA_GSOD.GSOD2019 g\n    WHERE\n        g.temp != 9999.9\n        AND g.max  != 9999.9\n        AND g.min  != 9999.9\n    GROUP BY g.stn, g.wban\n),\nqualified_stations AS (\n    SELECT s.usaf, s.wban\n    FROM NOAA_DATA.NOAA_GSOD.STATIONS s\n    WHERE\n        s.begin < '20000101'\n        AND s.end >= '20190630'\n)\nSELECT COUNT(*) AS STATION_COUNT\nFROM valid_days vd\nJOIN qualified_stations qs\n    ON vd.stn  = qs.usaf\n   AND vd.wban = qs.wban\nWHERE vd.valid_day_count >= 329;", "b": "WITH valid_days AS (\n    SELECT\n        g.stn,\n        g.wban,\n        COUNT(*) AS valid_day_count\n    FROM NOAA_DATA.NOAA_GSOD.GSOD2019 g\n    WHERE\n        g.temp != 9999.9\n        AND g.max  != 9999.9\n        AND g.min  != 9999.9\n    GROUP BY g.stn, g.wban\n),\nqualified_stations AS (\n    SELECT s.usaf, s.wban\n    FROM NOAA_DATA.NOAA_GSOD.STATIONS s\n    WHERE\n        s.begin <= '20000101'\n        AND s.end >= '20190630'\n)\nSELECT COUNT(*) AS num_stations\nFROM valid_days vd\nJOIN qualified_stations qs\n    ON vd.stn  = qs.usaf\n   AND vd.wban = qs.wban\nWHERE vd.valid_day_count >= 329;"}, "ambiguity": {"reason": "The instruction asks for songs that 'became popular before the year 2000,' but the boundary condition is ambiguous: does 'before 2000' mean strictly before January 1, 2000, or on or before that date?", "differences": [{"label": "A", "desc": "Uses begin < '20000101' (strict less-than), excluding any song whose chart entry date is exactly January 1, 2000. Result: 6568 songs."}, {"label": "B", "desc": "Uses begin <= '20000101' (less-than-or-equal), including songs that entered the chart on exactly January 1, 2000. Result: 6570 songs (+2 compared to A)."}]}}];
+
+let filtered = DATA;
+let activeId = null;
+
+function filterList(q) {
+  q = q.toLowerCase().trim();
+  filtered = q
+    ? DATA.filter(d =>
+        d.instance_id.toLowerCase().includes(q) ||
+        d.db.toLowerCase().includes(q))
+    : DATA;
+  renderList();
+}
+
+function renderList() {
+  const el = document.getElementById('instanceList');
+  el.innerHTML = filtered.map(d => {
+    const cnt = Object.keys(d.results).length;
+    const badge = cnt > 0
+      ? `<span class="badge">${cnt} result${cnt > 1 ? 's' : ''}</span>`
+      : `<span class="no-badge">—</span>`;
+    const active = d.instance_id === activeId ? ' active' : '';
+    return `<div class="inst-item${active}" onclick="selectInstance('${d.instance_id}')">
+      <span class="iid">${d.instance_id}</span>${badge}
+    </div>`;
+  }).join('');
+  document.getElementById('listCount').textContent =
+    `${filtered.length} of ${DATA.length} instances`;
+}
+
+function selectInstance(id) {
+  activeId = id;
+  renderList();
+  const d = DATA.find(x => x.instance_id === id);
+  if (!d) return;
+
+  const letters = Object.keys(d.results).sort();
+  const hasClaimed = d.claimed && d.claimed.trim();
+  const hasExt = d.external_knowledge && d.external_knowledge.trim();
+
+  let resultsHtml = '';
+  if (letters.length === 0) {
+    resultsHtml = '<div class="no-results">No execution results available for this instance.</div>';
+  } else {
+    const tabButtons = letters.map((l, i) =>
+      `<div class="tab${i === 0 ? ' active' : ''}" onclick="switchTab('${id}','${l}',this)">${l.toUpperCase()}</div>`
+    ).join('');
+    const firstRows = d.results[letters[0]] || [];
+    resultsHtml = `
+      <div class="tabs" id="tabs-${id}">${tabButtons}</div>
+      <div class="tab-content" id="tabcontent-${id}">${buildTable(firstRows)}</div>`;
+  }
+
+  const sqlLetters = Object.keys(d.sql_files || {}).sort();
+  let sqlHtml = '';
+  if (sqlLetters.length > 0) {
+    const sqlTabs = sqlLetters.map((l, i) =>
+      `<div class="sql-tab${i === 0 ? ' active' : ''}" onclick="switchSqlTab('${id}','${l}',this)">${l.toUpperCase()}</div>`
+    ).join('');
+    sqlHtml = `
+    <div class="sql-box">
+      <div class="section-label">SQL Queries</div>
+      <div class="sql-tabs" id="sqltabs-${id}">${sqlTabs}</div>
+      <div class="sql-content" id="sqlcontent-${id}">${buildCode(d.sql_files[sqlLetters[0]])}</div>
+    </div>`;
+  }
+
+  let ambiguityHtml = '';
+  if (d.ambiguity) {
+    const diffs = (d.ambiguity.differences || []).map(diff =>
+      `<div class="diff-item">
+        <span class="diff-label">${escHtml(diff.label)}</span>
+        <span class="diff-desc">${escHtml(diff.desc)}</span>
+      </div>`
+    ).join('');
+    ambiguityHtml = `
+    <div class="ambiguity-box">
+      <div class="section-label">Ambiguity</div>
+      <div class="ambiguity-reason">${escHtml(d.ambiguity.reason)}</div>
+      <div class="diff-list">${diffs}</div>
+    </div>`;
+  }
+
+  document.getElementById('detail').innerHTML = `
+    <div class="detail-header">
+      <h2>${escHtml(d.instance_id)}</h2>
+      <span class="pill pill-db">${escHtml(d.db)}</span>
+      ${hasClaimed ? '<span class="pill pill-claimed">&#x2705; Claimed</span>' : ''}
+      ${hasExt ? `<span class="pill pill-ext">&#x1F4CE; ${escHtml(d.external_knowledge)}</span>` : ''}
+    </div>
+
+    <div class="instruction-box">
+      <div class="section-label">Instruction</div>
+      <div class="instruction-text">${escHtml(d.instruction) ||
+        '<em style="color:var(--dimmed)">No instruction found in dataset.</em>'}</div>
+    </div>
+
+    <div class="results-box">
+      <div class="section-label">Execution Results</div>
+      ${resultsHtml}
+    </div>
+
+    ${sqlHtml}
+    ${ambiguityHtml}`;
+
+  document.getElementById('detail').scrollTop = 0;
+}
+
+function switchTab(id, letter, tabEl) {
+  const d = DATA.find(x => x.instance_id === id);
+  document.querySelectorAll(`#tabs-${id} .tab`).forEach(t => t.classList.remove('active'));
+  tabEl.classList.add('active');
+  document.getElementById(`tabcontent-${id}`).innerHTML =
+    buildTable(d.results[letter] || []);
+}
+
+function switchSqlTab(id, letter, tabEl) {
+  const d = DATA.find(x => x.instance_id === id);
+  document.querySelectorAll(`#sqltabs-${id} .sql-tab`).forEach(t => t.classList.remove('active'));
+  tabEl.classList.add('active');
+  document.getElementById(`sqlcontent-${id}`).innerHTML =
+    buildCode((d.sql_files || {})[letter] || '');
+}
+
+function buildCode(sql) {
+  return `<pre class="sql-code">${escHtml(sql)}</pre>`;
+}
+
+function buildTable(rows) {
+  if (!rows || rows.length === 0)
+    return '<div class="no-results">Empty result set.</div>';
+  const [header, ...body] = rows;
+  const ths = header.map(h => `<th>${escHtml(h)}</th>`).join('');
+  const trs = body.map(row =>
+    `<tr>${row.map(cell => `<td>${escHtml(cell)}</td>`).join('')}</tr>`
+  ).join('');
+  const label = body.length === 1 ? '1 row' : `${body.length} rows`;
+  return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
+          <div class="row-count">${label}</div>`;
+}
+
+function escHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+renderList();
+</script>
+</body>
+</html>
